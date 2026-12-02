@@ -1,24 +1,37 @@
 package com.ifba.amparatech.model;
 
-import java.io.DataInput;
+import java.time.LocalDate;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import lombok.Data;
 
-    @Entity
-    @Data
-     
+@Entity
+@Data
 public class Medida_protetiva {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
+    private int id_medida;
+
+    @Column(length = 100)
     private String tipo;
-    private DataInput data_inicio;
-    private DataInput data_fim;
+
+    @Column
+    private LocalDate data_inicio;
+
+    @Column
+    private LocalDate data_fim;
+
+    @Column(length = 20)
     private String status;
 
+    @Column
+    private int id_vitima;
 
+    @Column
+    private int id_agressor;
 }
