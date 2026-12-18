@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmparaTech · Ronda Maria da Penha</title>
+  <link rel="stylesheet" href="/painel.css">
+  <script defer src="/painel.js"></script>
+</head>
+<body id="app">
+  <aside v-cloak>
+    <img class="logo" src="/amparatech.webp" width="187" height="102" alt="AmparaTech">
+    <p>Ronda Maria da Penha</p>
+    <nav aria-label="Menu principal">
+      <button v-for="aba in abas" :key="aba" :aria-current="aba === tela ? 'page' : false" @click="navegar(aba)">{{ aba }}</button>
+    </nav>
+  </aside>
+  <main>
+    <header v-if="db" v-cloak>
+      <span>Central de acompanhamento</span>
+    </header>
+    <p class="nota">Demonstração acadêmica · Use dados fictícios</p>
+    <p id="estado" role="status">Carregando o painel…</p>
+    <section v-if="db" v-cloak>
+      <div class="titulo">
+        <h1>{{ tela }}</h1>
+        <button v-if="acao" class="principal" @click="abrir">{{ acao }}</button>
+        <button v-if="tela === 'Relatórios'" @click="imprimir">Imprimir relatório</button>
+      </div>
+      <div class="cards" v-if="tela === 'Visão geral' || tela === 'Relatórios'">
+        <div class="card">Rondas realizadas<b>{{ db.rondas }}</b></div>
+        <div class="card">Descumprimentos<b>{{ falhas.length }}</b></div>
+        <div class="card">Medidas vigentes<b>{{ vigentes }}</b></div>
+      </div>
+      <template v-if="grupo">
+        <label>Buscar por nome ou {{ grupo === 'agentes' ? 'matrícula' : 'CPF' }} <input type="search" v-model.trim="termo"></label>
+        <article>
+          <details class="linha" v-for="p in pessoas" :key="p[campoId]">
+            <summary>{{ p.nome }}</summary>
+            <div class="acoes">
+              <button @click="editar(p[campoId])">Editar</button>
+              <button @click="excluir(p[campoId])">Excluir</button>
+            </div>
+            <p v-if="grupo === 'agentes'">Matrícula {{ p.matricula }} · {{ p.posto || 'Posto não informado' }}<br>{{ p.contato || 'Contato não informado' }}</p>
+            <template v-else>
+            <p>CPF {{ p.cpf }} · Telefone {{ p.telefone }}<br>{{ p.endereco }}</p>
+            <h3>Medidas protetivas</h3>
+            <medidas-lista :itens="db.medidas.filter(m => m[grupo === 'vitimas' ? 'vitima' : 'agressor']?.[campoId] === p[campoId])"></medidas-lista>
+            <h3>Histórico de rondas</h3>
+            <rondas-lista :itens="ocorrencias.filter(o => o.ronda?.[grupo === 'vitimas' ? 'vitima' : 'agressor']?.[campoId] === p[campoId])"></rondas-lista>
+            </template>
+          </details>
+          <p v-if="!pessoas.length">Nenhum cadastro encontrado.</p>
+        </article>
+      </template>
+      <template v-if="tela === 'Visão geral'">
+        <article><h2>Alertas de vencimento</h2><medidas-lista :itens="proximas"></medidas-lista></article>
+        <article><h2>Descumprimentos registrados</h2><rondas-lista :itens="falhas.slice(0,5)"></rondas-lista></article>
+        <article><h2>Últimas rondas</h2><rondas-lista :itens="ocorrencias.slice(0,5)"></rondas-lista></article>
+      </template>
+      <article v-if="tela === 'Rondas'">
+        <h2>Rondas registradas</h2>
+        <p v-if="!rondas.length">Nenhuma ronda registrada.</p>
+        <div v-for="ronda in rondas" :key="ronda.id_ronda" class="linha">
+          <strong>{{ ronda.local }} · {{ ronda.bairro }}</strong>
+          <small>{{ ronda.vitima?.nome }} · Agente {{ ronda.agente?.nome }} · {{ instante(ronda.data_hora) }}</small>
+          <p>{{ ronda.observacoes }}</p>
+          <div class="acoes">
+            <button @click="editar(ronda.id_ronda)">Editar</button>
+            <button @click="excluir(ronda.id_ronda)">Excluir</button>
+          </div>
+        </div>
+      </article>
+      <article v-if="tela === 'Medidas'"><medidas-lista :itens="db.medidas" editar @encerrar="encerrar" @editar="editar" @excluir="excluir"></medidas-lista></article>
+      <article v-if="tela === 'Relatórios'">
+        <h2>Ocorrências por bairro</h2>
+        <div class="linha" v-for="bairro in bairros" :key="bairro.nome">
+          <strong>{{ bairro.nome }}</strong> · {{ bairro.total }} ocorrência(s)
+          <div class="barras"><i :style="{width: (100 * bairro.total / bairros[0].total) + '%'}"></i></div>
+          <small>{{ bairro.falhas }} descumprimento(s)</small>
+        </div>
+        <p v-if="!bairros.length">Nenhuma ocorrência registrada.</p>
+      </article>
+    </section>
+    <p v-if="aviso" v-cloak role="status">{{ aviso }}</p>
+  </main>
+  <dialog ref="dialog" v-cloak @cancel="bloquearCancelamento">
+    <form @submit.prevent="salvar">
+      <h2>{{ editando === null ? acao : "Editar registro" }}</h2>
+      <label v-for="campo in campos" :key="campo.nome">
+        {{ campo.rotulo }}
+        <select v-if="campo.opcoes" v-model="formulario[campo.nome]" required>
+          <option value="">Selecione</option>
+          <option v-for="item in campo.opcoes" :key="item.valor" :value="item.valor">{{ item.rotulo }}</option>
+        </select>
+        <textarea v-else-if="campo.tipo === 'textarea'" v-model="formulario[campo.nome]" maxlength="500"></textarea>
+        <input v-else v-model="formulario[campo.nome]" :type="campo.tipo || 'text'" :step="campo.tipo === 'datetime-local' ? 1 : undefined" :maxlength="campo.max" :pattern="campo.pattern" :required="!campo.opcional">
+      </label>
+      <p v-if="erro" role="alert">{{ erro }}</p>
+      <div class="acoes">
+        <button type="button" :disabled="ocupado" @click="$refs.dialog.close()">Cancelar</button>
+        <button class="principal" :disabled="ocupado">{{ ocupado ? 'Salvando…' : 'Salvar registro' }}</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
